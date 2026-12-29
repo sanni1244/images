@@ -36,11 +36,15 @@ interface Profile {
   tools?: string;
 }
 
+// Gallery cards: 1 column on phones, 2 on md, 3 on lg (max-w-7xl).
+const CARD_SIZES = "(min-width: 1024px) 400px, (min-width: 768px) 50vw, 100vw";
+
 export default function Home() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
   const [passwordInput, setPasswordInput] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [isProjectsLoading, setIsProjectsLoading] = useState(true);
 
   const [adminTab, setAdminTab] = useState<"profile" | "project">("project");
   const [activeFilter, setActiveFilter] = useState<string>("All");
@@ -102,28 +106,39 @@ export default function Home() {
     }
     link.href = "https://cdn-icons-png.flaticon.com/512/1005/1005141.png";
 
-    const fetchData = async () => {
+    // Profile and gallery load independently, so each shows as soon as it arrives.
+    const fetchProfile = async () => {
       try {
-        const [projectsRes, profileRes] = await Promise.all([fetch("/api/projects"), fetch("/api/profile")]);
-
-        if (projectsRes.ok) {
-          const data = await projectsRes.json();
-          setProjects(Array.isArray(data) ? data : []);
-        }
+        const profileRes = await fetch("/api/profile");
         if (profileRes.ok) {
           const data = await profileRes.json();
           if (data && Object.keys(data).length > 0) {
             setProfile(data);
             setEditProfile(data);
+            if (typeof data.portraitImage === "string" && data.portraitImage.startsWith("/api/media/")) setProfileImageMode("upload");
           }
         }
       } catch (err) {
-        console.error("Failed to load data", err);
+        console.error("Failed to load profile", err);
       } finally {
         setIsLoading(false);
       }
     };
-    fetchData();
+    const fetchProjects = async () => {
+      try {
+        const projectsRes = await fetch("/api/projects");
+        if (projectsRes.ok) {
+          const data = await projectsRes.json();
+          setProjects(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        console.error("Failed to load projects", err);
+      } finally {
+        setIsProjectsLoading(false);
+      }
+    };
+    fetchProfile();
+    fetchProjects();
   }, []);
 
   const convertToBase64 = (file: File): Promise<string> => {
@@ -230,8 +245,9 @@ export default function Home() {
     setFormArtist(project.artist || "");
     setFormTextContent(project.textContent || "");
     
-    setMediaMode(project.mediaUrl?.startsWith("data:") ? "upload" : "url");
-    setCoverArtMode(project.coverArtUrl?.startsWith("data:") ? "upload" : "url");
+    const isStored = (v?: string) => !!v && (v.startsWith("data:") || v.startsWith("/api/media/"));
+    setMediaMode(isStored(project.mediaUrl) ? "upload" : "url");
+    setCoverArtMode(isStored(project.coverArtUrl) ? "upload" : "url");
     window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
   };
 
@@ -448,7 +464,7 @@ export default function Home() {
 
           <div className="w-full md:w-1/2 flex justify-center md:justify-end relative">
             <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-fuchsia-600/20 rounded-full blur-[100px] pointer-events-none"></div>
-            {isLoading ? <div className="w-72 h-72 bg-zinc-900 rounded-2xl animate-pulse"></div> : <div className="w-72 h-72 rounded-2xl overflow-hidden border border-zinc-800 bg-zinc-900 relative z-10 shadow-2xl">{profile.portraitImage ? <Image src={profile.portraitImage} alt="Profile" fill className="object-cover" /> : <div className="flex items-center justify-center h-full text-zinc-700 text-sm">Add Portrait</div>}</div>}
+            {isLoading ? <div className="w-72 h-72 bg-zinc-900 rounded-2xl animate-pulse"></div> : <div className="w-72 h-72 rounded-2xl overflow-hidden border border-zinc-800 bg-zinc-900 relative z-10 shadow-2xl">{profile.portraitImage ? <Image src={profile.portraitImage} alt="Profile" fill sizes="288px" priority className="object-cover" /> : <div className="flex items-center justify-center h-full text-zinc-700 text-sm">Add Portrait</div>}</div>}
           </div>
         </section>
 
@@ -469,8 +485,20 @@ export default function Home() {
             </div>
           </div>
 
-          {isLoading ? (
-            <div className="text-zinc-600">Loading generative art...</div>
+          {isProjectsLoading ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 items-start" aria-busy="true" aria-label="Loading gallery">
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <div key={i} className="bg-zinc-900/40 border border-zinc-800/50 rounded-2xl overflow-hidden animate-pulse">
+                  <div className="w-full aspect-video bg-zinc-900" />
+                  <div className="p-4 space-y-3">
+                    <div className="h-3 w-1/3 bg-zinc-800 rounded" />
+                    <div className="h-3 w-full bg-zinc-800/70 rounded" />
+                    <div className="h-3 w-2/3 bg-zinc-800/70 rounded" />
+                    <div className="h-10 w-full bg-zinc-950/80 border border-zinc-800/50 rounded-lg" />
+                  </div>
+                </div>
+              ))}
+            </div>
           ) : sortedProjects.length === 0 ? (
             <div className="py-32 text-center text-zinc-600 border border-dashed border-zinc-800 rounded-2xl">Gallery is empty.</div>
           ) : (
@@ -511,12 +539,12 @@ export default function Home() {
                       ) : project.mediaType === "audio" ? (
                         <div className="relative w-full h-full flex flex-col items-center justify-end">
                            {project.coverArtUrl ? (
-                             <Image src={project.coverArtUrl} alt={project.title || "Cover Art"} fill className="object-cover opacity-60 group-hover:scale-105 transition-transform duration-700" />
+                             <Image src={project.coverArtUrl} alt={project.title || "Cover Art"} fill sizes={CARD_SIZES} className="object-cover opacity-60 group-hover:scale-105 transition-transform duration-700" />
                            ) : (
                              <div className="absolute inset-0 flex items-center justify-center text-zinc-700 text-xs">No Cover Art</div>
                            )}
                            <div className="z-10 w-full p-4 bg-gradient-to-t from-black via-black/80 to-transparent">
-                             <audio src={project.mediaUrl} controls className="w-full h-10 outline-none rounded-full" />
+                             <audio src={project.mediaUrl} controls preload="none" className="w-full h-10 outline-none rounded-full" />
                            </div>
                         </div>
                       ) : project.mediaType === "text" ? (
@@ -545,7 +573,7 @@ export default function Home() {
                           </div>
                         )
                       ) : (
-                        <Image src={project.mediaUrl || ""} alt={project.title || "AI Art"} fill className="object-cover group-hover:scale-105 transition-transform duration-700" />
+                        <Image src={project.mediaUrl || ""} alt={project.title || "AI Art"} fill sizes={CARD_SIZES} className="object-cover group-hover:scale-105 transition-transform duration-700" />
                       )}
                       
                       <span className="absolute top-3 right-3 text-[10px] bg-black/60 px-3 py-1 text-zinc-300 rounded-full uppercase tracking-widest backdrop-blur-md z-40">
