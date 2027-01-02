@@ -10,6 +10,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <head></head>
       <body className={`${inter.className} min-h-screen overflow-auto`}>
         <main className="flex-1">{children}</main>
+        <script defer src="https://sanni-seo-tracker.vercel.app/t.js" data-site="images" />
       </body>
     </html>
   );
